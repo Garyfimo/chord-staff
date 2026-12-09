@@ -79,11 +79,32 @@ def run_audiveris(audiveris_bin: str, input_path: Path, output_dir: str) -> Path
         return 0 if p.stem == want_stem else 1
     mxls = sorted(Path(output_dir).rglob("*.mxl"), key=_rank)
     if mxls:
+        _warn_on_multi_output(mxls)
         return mxls[0]
     xmls = [p for p in Path(output_dir).rglob("*.xml") if p.name != "container.xml"]
     if xmls:
-        return sorted(xmls, key=_rank)[0]
+        xmls = sorted(xmls, key=_rank)
+        _warn_on_multi_output(xmls)
+        return xmls[0]
     raise SystemExit("Audiveris produced no MusicXML output")
+
+
+def _warn_on_multi_output(files: list[Path]) -> None:
+    """Audiveris can split a single input into several MusicXML files — most
+    commonly on multi-page PDFs that its segmentation treats as separate
+    sheets, or on scores with multiple movements. We only use the first;
+    name the rest on stderr so the user isn't silently losing music."""
+    if len(files) <= 1:
+        return
+    chosen = files[0].name
+    skipped = ", ".join(p.name for p in files[1:])
+    print(
+        f"WARN: Audiveris produced {len(files)} MusicXML files; using {chosen} "
+        f"and skipping: {skipped}.\n"
+        f"      To process the rest, re-run this script with --keep-musicxml "
+        f"on the originals and pass each .mxl in separately.",
+        file=sys.stderr,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -172,6 +193,13 @@ FIFTHS_TO_KEY = {
      0: "C",   1: "G",   2: "D",   3: "A",   4: "E",   5: "B",   6: "F#",
 }
 
+# Chord Staff's time-signature picklist (must match TIME_SIGS in app.js).
+# Anything else is silently coerced to 4/4 by applyImported — so we coerce
+# here too and warn the user, which is more honest than emitting an invalid
+# value and letting the import path quietly drop it. Keep this in sync with
+# TIME_SIGS in js/music-theory.js.
+SUPPORTED_TIME_SIGS = {"2/4", "3/4", "4/4", "6/8", "5/4", "3/8"}
+
 # MusicXML note <type> → Chord Staff duration id. Chord Staff only supports
 # whole / half / quarter / eighth, so coarser or finer notes are coerced and
 # we emit a warning.
@@ -249,7 +277,17 @@ def parse_part(part_el: ET.Element) -> dict:
                 beats = t.findtext("beats")
                 beat_type = t.findtext("beat-type")
                 if beats and beat_type:
-                    time_sig = f"{beats}/{beat_type}"
+                    detected = f"{beats}/{beat_type}"
+                    if detected in SUPPORTED_TIME_SIGS:
+                        time_sig = detected
+                    else:
+                        warnings.append(
+                            f"time signature {detected} is not in Chord Staff's "
+                            f"supported list {sorted(SUPPORTED_TIME_SIGS)}; "
+                            f"coerced to 4/4 (edit the output JSON manually if "
+                            f"you want a different value)"
+                        )
+                        time_sig = "4/4"
             k = attr.find("key")
             if k is not None:
                 fifths_txt = k.findtext("fifths")

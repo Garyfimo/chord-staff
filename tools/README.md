@@ -57,7 +57,10 @@ python3 tools/sheet_to_json.py score.xml  -o score.json
 ### What the converter preserves
 
 - **Key signature** (sharps or flats from `<fifths>`).
-- **Time signature** (`<beats>/<beat-type>`).
+- **Time signature** (`<beats>/<beat-type>`). Chord Staff only supports
+  2/4, 3/4, 4/4, 6/8, 5/4, and 3/8 — anything else (2/2, 12/8, 9/8, 7/8, etc.)
+  is coerced to 4/4 with a stderr warning. Edit the output JSON manually if
+  you want to try the imported sheet in a different signature.
 - **Pitches** — mapped to Chord Staff's diatonic position per clef, with any
   accidental (sharp / flat / double) stored on the note.
 - **Durations** — whole, half, quarter, eighth. Finer values (16th and below)
@@ -88,7 +91,10 @@ order on whichever staff they're tagged for).
   rhythm-exercise snippets) will confuse any OMR. Crop to the actual piece
   before converting.
 - **One piece per run.** If a PDF has multiple pieces, split it first; each
-  conversion treats the whole input as one sheet.
+  conversion treats the whole input as one sheet. Audiveris may also segment
+  a single multi-page PDF into several MusicXML files — if it does, the script
+  warns on stderr, uses the first, and names the ones it skipped so you can
+  re-run on each with `--keep-musicxml` and pass the saved `.mxl` back in.
 - **MusicXML from another editor is the fastest path.** If you already use
   MuseScore, open the score and `File → Export → MusicXML (.mxl)`, then pass
   that `.mxl` to the script — you skip the OMR step, which is where almost all
