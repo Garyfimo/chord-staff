@@ -1718,6 +1718,55 @@
       save(); renderAll();
     });
   }
+
+  // Screen wake lock: keep the laptop/display awake during practice.
+  // Browsers release the lock automatically when the tab goes hidden, so we
+  // track user *intent* separately (`wanted`) and re-acquire on visibility.
+  // Session-only — not persisted; closing the tab turns it off.
+  const wakeLockMgr = {
+    supported: typeof navigator !== 'undefined' && 'wakeLock' in navigator,
+    wanted: false,
+    lock: null,
+    btn: document.getElementById('btn-keep-awake'),
+    async acquire() {
+      if (!this.supported || this.lock || document.visibilityState !== 'visible') return;
+      try {
+        this.lock = await navigator.wakeLock.request('screen');
+        this.lock.addEventListener('release', () => { this.lock = null; this.render(); });
+      } catch (e) {
+        // NotAllowedError: tab inactive, permissions policy, battery saver, etc.
+        this.wanted = false;
+        showToast('Could not keep screen awake');
+      }
+      this.render();
+    },
+    async release() {
+      if (this.lock) { try { await this.lock.release(); } catch (e) {} this.lock = null; }
+      this.render();
+    },
+    async toggle() {
+      if (!this.supported) return;
+      this.wanted = !this.wanted;
+      if (this.wanted) await this.acquire();
+      else await this.release();
+    },
+    render() {
+      if (!this.btn) return;
+      const on = this.wanted && !!this.lock;
+      this.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      this.btn.classList.toggle('active', on);
+    },
+  };
+  if (wakeLockMgr.supported && wakeLockMgr.btn) {
+    wakeLockMgr.btn.hidden = false;
+    wakeLockMgr.btn.addEventListener('click', () => wakeLockMgr.toggle());
+    // The browser drops the lock when the tab hides; re-acquire on return.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && wakeLockMgr.wanted && !wakeLockMgr.lock) {
+        wakeLockMgr.acquire();
+      }
+    });
+  }
   document.getElementById('btn-preview-play').addEventListener('click', function () {
     synth.stopAll();
     const notes = chordNotes(picker.root, picker.quality, picker.staff || 'treble');

@@ -500,6 +500,29 @@
     to   { transform: rotate(9deg); }
   }
 
+  .btn.keep-awake {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .btn.keep-awake .glyph {
+    font-size: 16px;
+    line-height: 1;
+    color: var(--ink-mid);
+    transition: color 0.12s, text-shadow 0.12s;
+  }
+  .btn.keep-awake[aria-pressed="true"],
+  .btn.keep-awake.active {
+    background: var(--accent-wash);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+  .btn.keep-awake[aria-pressed="true"] .glyph,
+  .btn.keep-awake.active .glyph {
+    color: var(--accent);
+    text-shadow: 0 0 6px color-mix(in oklab, var(--accent) 55%, transparent);
+  }
+
   .btn.play {
     display: inline-flex;
     align-items: center;
