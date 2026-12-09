@@ -1718,6 +1718,76 @@
       save(); renderAll();
     });
   }
+
+  // Screen wake lock: keep the laptop/display awake during practice.
+  // Browsers release the lock automatically when the tab goes hidden, so we
+  // track user *intent* separately (`wanted`) and re-acquire on visibility.
+  // Session-only — not persisted; closing the tab turns it off.
+  const wakeLockMgr = {
+    supported: typeof navigator !== 'undefined' && 'wakeLock' in navigator,
+    wanted: false,
+    lock: null,
+    acquiring: false,
+    btn: document.getElementById('btn-keep-awake'),
+    async acquire() {
+      if (!this.supported || document.visibilityState !== 'visible') return;
+      // If we already hold a lock or have a request in flight, don't start
+      // another — but still render, so a click that sets wanted=true while
+      // the lock is already held repaints the button as pressed.
+      if (this.lock || this.acquiring) { this.render(); return; }
+      this.acquiring = true;
+      try {
+        const lock = await navigator.wakeLock.request('screen');
+        // Rapid toggle: the user flipped intent off while the request was
+        // in flight. Release immediately and leave `lock` null so the UI
+        // matches their final intent.
+        if (!this.wanted) {
+          try { await lock.release(); } catch (e) {}
+        } else {
+          this.lock = lock;
+          lock.addEventListener('release', () => { this.lock = null; this.render(); });
+        }
+      } catch (e) {
+        // NotAllowedError: tab inactive, permissions policy, battery saver, etc.
+        this.wanted = false;
+        showToast('Could not keep screen awake');
+      } finally {
+        this.acquiring = false;
+      }
+      this.render();
+    },
+    async release() {
+      if (this.lock) { try { await this.lock.release(); } catch (e) {} this.lock = null; }
+      this.render();
+    },
+    async toggle() {
+      if (!this.supported) return;
+      this.wanted = !this.wanted;
+      // Reflect intent immediately so the button responds to the click even
+      // while a slow acquire() is still awaiting the browser.
+      this.render();
+      if (this.wanted) await this.acquire();
+      else await this.release();
+    },
+    render() {
+      if (!this.btn) return;
+      // Button shows "on" as soon as the user flips intent — not only once
+      // the lock resolves — so there's no perceived lag on the click.
+      const on = this.wanted;
+      this.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      this.btn.classList.toggle('active', on);
+    },
+  };
+  if (wakeLockMgr.supported && wakeLockMgr.btn) {
+    wakeLockMgr.btn.hidden = false;
+    wakeLockMgr.btn.addEventListener('click', () => wakeLockMgr.toggle());
+    // The browser drops the lock when the tab hides; re-acquire on return.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && wakeLockMgr.wanted && !wakeLockMgr.lock) {
+        wakeLockMgr.acquire();
+      }
+    });
+  }
   document.getElementById('btn-preview-play').addEventListener('click', function () {
     synth.stopAll();
     const notes = chordNotes(picker.root, picker.quality, picker.staff || 'treble');
