@@ -42,6 +42,43 @@
     eighth:  { beats: 0.5, hollow: false, stem: true,  flags: 1 },
   };
   const TIME_SIGS = ['2/4', '3/4', '4/4', '6/8', '5/4', '3/8'];
+
+  // Italian tempo markings. Ranges are contiguous and non-overlapping so every
+  // BPM maps to exactly one marking; `home` is the BPM we snap to when the user
+  // picks a marking from the dropdown. Order matches Maelzel's canonical list,
+  // slow -> fast.
+  const TEMPO_MARKINGS = [
+    { id: 'larghissimo',      label: 'Larghissimo',      gloss: 'very, very slow',        min:  20, home:  22, max:  24 },
+    { id: 'grave',            label: 'Grave',            gloss: 'slow and solemn',        min:  25, home:  35, max:  39 },
+    { id: 'largo',            label: 'Largo',            gloss: 'broadly',                min:  40, home:  42, max:  44 },
+    { id: 'lento',            label: 'Lento',            gloss: 'slowly',                 min:  45, home:  50, max:  53 },
+    { id: 'larghetto',        label: 'Larghetto',        gloss: 'rather broadly',         min:  54, home:  60, max:  62 },
+    { id: 'adagio',           label: 'Adagio',           gloss: 'slow and stately',       min:  63, home:  68, max:  69 },
+    { id: 'adagietto',        label: 'Adagietto',        gloss: 'rather slow',            min:  70, home:  73, max:  75 },
+    { id: 'andante',          label: 'Andante',          gloss: 'walking pace',           min:  76, home:  80, max:  83 },
+    { id: 'andantino',        label: 'Andantino',        gloss: 'slightly faster',        min:  84, home:  88, max:  91 },
+    { id: 'marcia-moderato',  label: 'Marcia moderato',  gloss: 'march-like, moderate',   min:  92, home:  94, max:  97 },
+    { id: 'andante-moderato', label: 'Andante moderato', gloss: 'between walking & moderate', min: 98, home: 102, max: 107 },
+    { id: 'moderato',         label: 'Moderato',         gloss: 'moderately',             min: 108, home: 112, max: 115 },
+    { id: 'allegretto',       label: 'Allegretto',       gloss: 'moderately fast',        min: 116, home: 118, max: 119 },
+    { id: 'allegro-moderato', label: 'Allegro moderato', gloss: 'nearly allegro',         min: 120, home: 122, max: 123 },
+    { id: 'allegro',          label: 'Allegro',          gloss: 'fast, cheerful',         min: 124, home: 140, max: 155 },
+    { id: 'vivace',           label: 'Vivace',           gloss: 'lively and fast',        min: 156, home: 162, max: 167 },
+    { id: 'vivacissimo',      label: 'Vivacissimo',      gloss: 'very lively',            min: 168, home: 170, max: 171 },
+    { id: 'allegrissimo',     label: 'Allegrissimo',     gloss: 'very fast',              min: 172, home: 174, max: 175 },
+    { id: 'presto',           label: 'Presto',           gloss: 'very fast',              min: 176, home: 188, max: 199 },
+    { id: 'prestissimo',      label: 'Prestissimo',      gloss: 'extremely fast',         min: 200, home: 210, max: 240 },
+  ];
+  const TEMPO_MIN_BPM = 20;
+  const TEMPO_MAX_BPM = 240;
+  function tempoMarkingFor(bpm) {
+    for (let i = 0; i < TEMPO_MARKINGS.length; i++) {
+      const m = TEMPO_MARKINGS[i];
+      if (bpm >= m.min && bpm <= m.max) return m;
+    }
+    if (bpm < TEMPO_MARKINGS[0].min) return TEMPO_MARKINGS[0];
+    return TEMPO_MARKINGS[TEMPO_MARKINGS.length - 1];
+  }
   function parseTime(sig) {
     const parts = String(sig || '4/4').split('/');
     return { num: parseInt(parts[0], 10) || 4, den: parseInt(parts[1], 10) || 4 };
@@ -332,6 +369,7 @@
   let state = {
     name: 'Canon in C',
     tempo: 100,
+    metronome: false,
     mode: 'chord',
     accidental: 0,
     duration: 'quarter',
@@ -350,6 +388,7 @@
       const parsed = JSON.parse(saved);
       if (typeof parsed.name === 'string') state.name = parsed.name;
       if (typeof parsed.tempo === 'number') state.tempo = parsed.tempo;
+      if (typeof parsed.metronome === 'boolean') state.metronome = parsed.metronome;
       if (parsed.mode === 'chord' || parsed.mode === 'notes' || parsed.mode === 'rests') state.mode = parsed.mode;
       if (typeof parsed.accidental === 'number') state.accidental = parsed.accidental;
       if (parsed.duration && DURATIONS[parsed.duration]) state.duration = parsed.duration;
@@ -383,7 +422,7 @@
   function save() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        name: state.name, tempo: state.tempo,
+        name: state.name, tempo: state.tempo, metronome: state.metronome,
         mode: state.mode, accidental: state.accidental, duration: state.duration, dotted: state.dotted,
         key: state.key, systems: state.systems,
       }));
@@ -395,7 +434,7 @@
 
   function serializeStateForRemote() {
     return {
-      name: state.name, tempo: state.tempo,
+      name: state.name, tempo: state.tempo, metronome: state.metronome,
       mode: state.mode, accidental: state.accidental, duration: state.duration, dotted: state.dotted,
       key: state.key, systems: state.systems,
     };
@@ -404,6 +443,7 @@
     if (!parsed || typeof parsed !== 'object') return;
     if (typeof parsed.name === 'string') state.name = parsed.name;
     if (typeof parsed.tempo === 'number') state.tempo = parsed.tempo;
+    if (typeof parsed.metronome === 'boolean') state.metronome = parsed.metronome;
     if (parsed.mode === 'chord' || parsed.mode === 'notes') state.mode = parsed.mode;
     if (typeof parsed.accidental === 'number') state.accidental = parsed.accidental;
     if (parsed.duration && DURATIONS[parsed.duration]) state.duration = parsed.duration;
@@ -1009,6 +1049,27 @@
       this.active.forEach(function (n) { try { n.stop(); } catch (e) {} });
       this.active = [];
     },
+    // Metronome tick: a short, clicky oscillator pulse. Downbeats use a higher
+    // pitch than the other beats so the ear can lock onto the bar line.
+    playClick: function (startTime, accent) {
+      const ctx = this.ensure();
+      if (!ctx) return;
+      const t0 = Math.max(startTime, ctx.currentTime + 0.001);
+      const freq = accent ? 1760 : 880;
+      const osc = ctx.createOscillator();
+      osc.type = 'square';
+      osc.frequency.value = freq;
+      const gain = ctx.createGain();
+      // Snappy exponential decay; peak lower than the music so it never masks.
+      const peak = accent ? 0.18 : 0.12;
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(peak, t0 + 0.002);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.055);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.08);
+      this.active.push(osc);
+    },
   };
 
   // --- UI render ---
@@ -1205,6 +1266,26 @@
     if (document.activeElement !== nameInput) nameInput.value = state.name;
     const tempoEl = document.getElementById('tempo-value');
     if (tempoEl) tempoEl.textContent = state.tempo;
+    const markingSel = document.getElementById('tempo-marking');
+    if (markingSel) {
+      if (!markingSel.options.length) {
+        TEMPO_MARKINGS.forEach(function (m) {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = m.label;
+          opt.title = m.gloss + ' (' + m.min + '–' + m.max + ' bpm)';
+          markingSel.appendChild(opt);
+        });
+      }
+      const current = tempoMarkingFor(state.tempo);
+      if (markingSel.value !== current.id) markingSel.value = current.id;
+    }
+    const metroBtn = document.getElementById('btn-metronome');
+    if (metroBtn) {
+      const on = !!state.metronome;
+      metroBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      metroBtn.classList.toggle('active', on);
+    }
     document.body.setAttribute('data-mode', state.mode);
     document.getElementById('mode-chord').setAttribute('aria-pressed', state.mode === 'chord' ? 'true' : 'false');
     document.getElementById('mode-notes').setAttribute('aria-pressed', state.mode === 'notes' ? 'true' : 'false');
@@ -1452,9 +1533,15 @@
 
       // Each item is a scheduled sound/highlight at an absolute beat offset from the system's start.
       const scheduled = [];
+      // Metronome ticks: one per notated beat of each system's time signature.
+      // tickBeats is the tick length in quarter-note beats (4/den), so there
+      // are `time.num` ticks per measure. The first tick of each measure is an
+      // accent.
+      const metroTicks = [];
       let totalBeats = 0;
       state.systems.forEach(function (sys, sysIdx) {
-        const mBeats = measureBeats(parseTime(sys.time));
+        const time = parseTime(sys.time);
+        const mBeats = measureBeats(time);
         const frames = staffFrames(sys);
         const sysStart = totalBeats;
         frames.forEach(function (f) {
@@ -1473,6 +1560,13 @@
             });
           }
         });
+        if (state.metronome) {
+          const tickBeats = 4 / time.den;
+          const ticksThisSystem = sys.slots * time.num;
+          for (let j = 0; j < ticksThisSystem; j++) {
+            metroTicks.push({ startBeat: sysStart + j * tickBeats, accent: j % time.num === 0 });
+          }
+        }
         totalBeats += sys.slots * mBeats;
       });
       if (scheduled.length === 0) { showToast('Add chords or notes first'); return; }
@@ -1489,6 +1583,9 @@
         const delayMs = Math.max(0, (when - ctx.currentTime) * 1000);
         self.timers.push(setTimeout(function () { setPlayingSlot(it.sysIdx, it.slotIdx, it.evtIdx, it.staff); }, delayMs));
         if (it.startBeat + it.beats > endBeat) endBeat = it.startBeat + it.beats;
+      });
+      metroTicks.forEach(function (t) {
+        synth.playClick(t0 + t.startBeat * beat, t.accent);
       });
       const totalMs = Math.max(0, endBeat * beat * 1000 + 140);
       this.timers.push(setTimeout(function () { self.finish(); }, totalMs));
@@ -1849,11 +1946,31 @@
 
   btnPlay.addEventListener('click', function () { player.start(); });
   document.getElementById('btn-tempo-less').addEventListener('click', function () {
-    state.tempo = Math.max(40, state.tempo - 4); save(); renderAll();
+    state.tempo = Math.max(TEMPO_MIN_BPM, state.tempo - 4); save(); renderAll();
   });
   document.getElementById('btn-tempo-more').addEventListener('click', function () {
-    state.tempo = Math.min(220, state.tempo + 4); save(); renderAll();
+    state.tempo = Math.min(TEMPO_MAX_BPM, state.tempo + 4); save(); renderAll();
   });
+  const tempoMarkingSel = document.getElementById('tempo-marking');
+  if (tempoMarkingSel) {
+    tempoMarkingSel.addEventListener('change', function () {
+      const picked = TEMPO_MARKINGS.find(function (m) { return m.id === tempoMarkingSel.value; });
+      if (!picked) return;
+      // Only snap BPM if the current value is outside the picked marking's
+      // range; otherwise leave it alone so users can fine-tune within a term.
+      if (state.tempo < picked.min || state.tempo > picked.max) {
+        state.tempo = picked.home;
+      }
+      save(); renderAll();
+    });
+  }
+  const btnMetronome = document.getElementById('btn-metronome');
+  if (btnMetronome) {
+    btnMetronome.addEventListener('click', function () {
+      state.metronome = !state.metronome;
+      save(); renderAll();
+    });
+  }
   document.getElementById('btn-preview-play').addEventListener('click', function () {
     synth.stopAll();
     const notes = chordNotes(picker.root, picker.quality, picker.staff || 'treble');
@@ -1936,7 +2053,7 @@
       app: 'chord-staff',
       version: 1,
       exportedAt: new Date().toISOString(),
-      name: state.name, tempo: state.tempo,
+      name: state.name, tempo: state.tempo, metronome: state.metronome,
       mode: state.mode, accidental: state.accidental, duration: state.duration,
       key: state.key, systems: state.systems,
     };
@@ -1946,6 +2063,7 @@
     if (!parsed || typeof parsed !== 'object') throw new Error('Not a chord-staff file');
     if (typeof parsed.name === 'string') state.name = parsed.name;
     if (typeof parsed.tempo === 'number') state.tempo = parsed.tempo;
+    if (typeof parsed.metronome === 'boolean') state.metronome = parsed.metronome;
     if (parsed.mode === 'chord' || parsed.mode === 'notes' || parsed.mode === 'rests') state.mode = parsed.mode;
     if (typeof parsed.accidental === 'number') state.accidental = parsed.accidental;
     if (parsed.duration && DURATIONS[parsed.duration]) state.duration = parsed.duration;

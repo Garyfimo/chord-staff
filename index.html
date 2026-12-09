@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>Chord Staff</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -122,12 +123,20 @@
   </label>
   <button class="btn danger" id="btn-clear">Clear all</button>
   <div class="toolbar-spacer"></div>
+  <label class="time-select tempo-marking-wrap" for="tempo-marking" style="display:inline-flex; align-items:center; gap:6px;">
+    <span>Marking</span>
+    <select id="tempo-marking" aria-label="Tempo marking"></select>
+  </label>
   <div class="stepper">
     <span class="label">Tempo</span>
     <button id="btn-tempo-less" aria-label="Slower">&minus;</button>
     <span class="count" id="tempo-value">100</span>
     <button id="btn-tempo-more" aria-label="Faster">+</button>
+    <span class="bpm-suffix" aria-hidden="true">bpm</span>
   </div>
+  <button class="btn metronome" id="btn-metronome" type="button" aria-pressed="false" aria-label="Toggle metronome">
+    <span class="glyph" aria-hidden="true">&#x1D1E0;</span><span>Metronome</span>
+  </button>
 </div>
 
 <div class="help">
