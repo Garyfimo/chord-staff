@@ -72,35 +72,89 @@ def run_audiveris(audiveris_bin: str, input_path: Path, output_dir: str) -> Path
         sys.stderr.write(result.stderr)
         raise SystemExit(f"Audiveris exited with code {result.returncode}")
 
-    # Audiveris writes <stem>.mxl (and a .omr project file). Find the .mxl.
-    mxls = sorted(Path(output_dir).rglob("*.mxl"))
+    # Audiveris writes <stem>.mxl (and a .omr project file). Prefer a file
+    # whose stem matches the input, in case the directory has leftovers.
+    want_stem = Path(input_path).stem
+    def _rank(p: Path) -> int:
+        return 0 if p.stem == want_stem else 1
+    mxls = sorted(Path(output_dir).rglob("*.mxl"), key=_rank)
     if mxls:
         return mxls[0]
     xmls = [p for p in Path(output_dir).rglob("*.xml") if p.name != "container.xml"]
     if xmls:
-        return sorted(xmls)[0]
+        return sorted(xmls, key=_rank)[0]
     raise SystemExit("Audiveris produced no MusicXML output")
 
 
 # ---------------------------------------------------------------------------
 # MusicXML reader
 # ---------------------------------------------------------------------------
+def _find_rootfile_path(container_root: ET.Element) -> str | None:
+    """Pull the <rootfile full-path="..."> target out of a container.xml root.
+    Different MusicXML writers emit container.xml with or without the OPC
+    namespace, with or without full-path, and sometimes with href instead —
+    try each variant before giving up."""
+    # Namespaced (OPC/OCF spec)
+    rf = container_root.find(
+        ".//{urn:oasis:names:tc:opendocument:xmlns:container}rootfile"
+    )
+    # Un-namespaced (seen in the wild, including some Audiveris builds)
+    if rf is None:
+        rf = container_root.find(".//rootfile")
+    if rf is None:
+        return None
+    return rf.get("full-path") or rf.get("href")
+
+
 def read_musicxml(path: Path) -> ET.Element:
     """Return the parsed MusicXML root element from either an .xml file or a
-    compressed .mxl (ZIP container)."""
+    compressed .mxl (ZIP container).
+
+    .mxl discovery strategy, in order:
+      1. META-INF/container.xml with a <rootfile full-path="..."/> (standard).
+      2. Any top-level .xml / .musicxml file that isn't container.xml.
+      3. Any .xml / .musicxml file anywhere in the archive.
+    If all three fail, raise with the archive's file listing so the user has
+    something to show us."""
     path = Path(path)
-    if path.suffix.lower() == ".mxl":
-        with zipfile.ZipFile(path) as z:
-            # The container.xml inside META-INF names the root MusicXML file.
+    if path.suffix.lower() != ".mxl":
+        return ET.parse(path).getroot()
+
+    with zipfile.ZipFile(path) as z:
+        inner: str | None = None
+        try:
             with z.open("META-INF/container.xml") as f:
-                container = ET.parse(f).getroot()
-            ns = {"c": "urn:oasis:names:tc:opendocument:xmlns:container"}
-            rootfile = container.find(".//c:rootfile", ns)
-            if rootfile is None or not rootfile.get("full-path"):
-                raise SystemExit("Invalid .mxl: no rootfile in META-INF/container.xml")
-            with z.open(rootfile.get("full-path")) as f:
-                return ET.parse(f).getroot()
-    return ET.parse(path).getroot()
+                inner = _find_rootfile_path(ET.parse(f).getroot())
+        except KeyError:
+            # No container.xml — fall through to the scan paths below.
+            pass
+
+        if not inner:
+            tops = [
+                n for n in z.namelist()
+                if n.lower().endswith((".xml", ".musicxml"))
+                and not n.startswith("META-INF/")
+                and "/" not in n
+            ]
+            inner = tops[0] if tops else None
+
+        if not inner:
+            anywhere = [
+                n for n in z.namelist()
+                if n.lower().endswith((".xml", ".musicxml"))
+                and not n.endswith("container.xml")
+            ]
+            inner = anywhere[0] if anywhere else None
+
+        if not inner:
+            listing = "\n  ".join(z.namelist()) or "(empty)"
+            raise SystemExit(
+                f"Could not find the MusicXML inside {path}.\n"
+                f"Archive contents:\n  {listing}"
+            )
+
+        with z.open(inner) as f:
+            return ET.parse(f).getroot()
 
 
 # ---------------------------------------------------------------------------
