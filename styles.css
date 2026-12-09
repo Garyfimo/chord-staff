@@ -342,6 +342,29 @@
     min-width: 620px;
   }
 
+  .note-tooltip {
+    position: fixed;
+    pointer-events: none;
+    z-index: 9999;
+    transform: translate(-50%, calc(-100% - 10px));
+    background: var(--ink);
+    color: var(--paper);
+    padding: 4px 9px;
+    border-radius: 3px;
+    font-family: var(--f-display);
+    font-style: italic;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+    opacity: 0;
+    transition: opacity 0.08s linear;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .note-tooltip.show { opacity: 1; }
+
   .slot-target { cursor: pointer; fill: transparent; transition: fill 0.08s linear; }
   .slot-target:hover { fill: var(--accent-wash); }
   .slot-target:focus-visible { outline: none; fill: color-mix(in oklab, var(--focus) 10%, transparent); }

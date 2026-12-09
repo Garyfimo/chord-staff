@@ -1076,6 +1076,24 @@
   const systemsHost = document.getElementById('systems');
   const nameInput = document.getElementById('template-name');
 
+  // One tooltip shared by every system's staff — created lazily and
+  // repositioned on pointermove; keeps the DOM small and lets the label
+  // escape the SVG viewport without z-index battles.
+  let _noteTooltipEl = null;
+  function ensureNoteTooltip() {
+    if (_noteTooltipEl) return _noteTooltipEl;
+    const t = document.createElement('div');
+    t.id = 'note-tooltip';
+    t.className = 'note-tooltip';
+    t.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(t);
+    _noteTooltipEl = t;
+    return t;
+  }
+  function hideNoteTooltip() {
+    if (_noteTooltipEl) _noteTooltipEl.classList.remove('show');
+  }
+
   function makeSystemElement(sysIdx) {
     const sheet = document.createElement('div');
     sheet.className = 'staff-sheet';
@@ -1207,6 +1225,34 @@
       else if (state.mode === 'rests') handleRestClick(sIdx, slot, evtIdx, staff);
       else handleNoteClick(sIdx, slot, evtIdx, e, svg, staff);
     });
+    // Hover tooltip showing the pitch at the pointer's Y — only in Notes mode,
+    // where pointer Y actually determines what will be placed. Same coordinate
+    // math as the click handler so the preview matches the placement exactly.
+    svg.addEventListener('pointermove', function (e) {
+      const tip = ensureNoteTooltip();
+      if (state.mode !== 'notes') { hideNoteTooltip(); return; }
+      const target = e.target.closest('.slot-target');
+      if (!target) { hideNoteTooltip(); return; }
+      const sIdx = parseInt(target.getAttribute('data-system'), 10);
+      const staff = target.getAttribute('data-staff') || 'treble';
+      const sys = state.systems[sIdx];
+      if (!sys) { hideNoteTooltip(); return; }
+      const frames = staffFrames(sys);
+      const frame = frames.find(function (f) { return f.staff === staff; }) || frames[0];
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      const ctm = svg.getScreenCTM();
+      if (!ctm) { hideNoteTooltip(); return; }
+      const p = pt.matrixTransform(ctm.inverse());
+      const position = positionFromY(p.y, frame.bottomY);
+      const expanded = expandNote({ position: position, accidental: 0 }, frame.clef);
+      const placedAcc = effectiveAccidental(expanded.letter, state.accidental, staffKey(sys, staff));
+      tip.textContent = noteLabel({ letter: expanded.letter, accidental: placedAcc }) + expanded.octave;
+      tip.style.left = e.clientX + 'px';
+      tip.style.top = e.clientY + 'px';
+      tip.classList.add('show');
+    });
+    svg.addEventListener('pointerleave', hideNoteTooltip);
     svg.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       const target = e.target.closest('.slot-target');
@@ -1979,7 +2025,7 @@
 
   document.getElementById('mode-chord').addEventListener('click', function () {
     if (state.mode === 'chord') return;
-    state.mode = 'chord'; save(); renderAll();
+    state.mode = 'chord'; hideNoteTooltip(); save(); renderAll();
   });
   document.getElementById('mode-notes').addEventListener('click', function () {
     if (state.mode === 'notes') return;
@@ -1987,7 +2033,7 @@
   });
   document.getElementById('mode-rests').addEventListener('click', function () {
     if (state.mode === 'rests') return;
-    state.mode = 'rests'; save(); renderAll();
+    state.mode = 'rests'; hideNoteTooltip(); save(); renderAll();
   });
   document.querySelectorAll('.modifier-group [data-acc]').forEach(function (b) {
     b.addEventListener('click', function () {
